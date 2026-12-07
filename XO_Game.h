@@ -1,6 +1,6 @@
 
 #pragma once
-#include "BoardGame_Framework.h" // Your bgf header
+#include "BoardGame_FrameWork.h" // Your bgf header
 #include <array>
 #include <memory>
 #include <optional>
