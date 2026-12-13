@@ -34,4 +34,10 @@ add_executable(Games_PROJECT
         FourByFour_Game.h
         Pyramid_Game.cpp
         Pyramid_Game.h
+        FiveByFive_Game.cpp
+        FiveByFive_Game.h
+        InfinityConsoleUI.cpp
+        InfinityConsoleUI.h
+        Word_Game.cpp
+        Word_Game.h
 )
