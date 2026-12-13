@@ -4,43 +4,45 @@
 #include <limits>
 #include "BoardGame_FrameWork.h"
 
-// Include your team's Memory Game files
-// NOTE: Make sure these filenames match exactly what your teammates named them!
 #include "MemoryBoard.h"
 #include "MemoryConsoleUI.h"
 
-// Include your Numerical Game files
 #include "NumericalBoard.h"
 #include "NumericalBoardConsoleUI.h"
 
-// Function prototypes
+#include "MisereBoard.h"
+#include "MisereConsoleUI.h"
+
 void playMemoryTicTacToe();
 void playNumericalTicTacToe();
+void playMisereTicTacToe();
 
 int main() {
     int choice;
     do {
         std::cout << "\n=====================================\n";
-        std::cout << "   CS213 Board Game Suite (Part 1)   \n";
+        std::cout << "   CS213 Board Game Suite (Part 2)   \n";
         std::cout << "=====================================\n";
         std::cout << "1. Play Memory Tic-Tac-Toe\n";
         std::cout << "2. Play Numerical Tic-Tac-Toe\n";
-        std::cout << "3. Exit\n";
+        std::cout << "3. Play Misere Tic-Tac-Toe\n";
+        std::cout << "4. Exit\n";
         std::cout << "-------------------------------------\n";
-        std::cout << "Enter your choice (1-3): ";
+        std::cout << "Enter your choice (1-4): ";
 
-        while (!(std::cin >> choice) || choice < 1 || choice > 3) {
+        while (!(std::cin >> choice) || choice < 1 || choice > 4) {
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            std::cout << "Invalid choice. Please enter 1, 2, or 3: ";
+            std::cout << "Invalid choice. Please enter 1, 2, 3, or 4: ";
         }
 
         switch (choice) {
             case 1: playMemoryTicTacToe(); break;
             case 2: playNumericalTicTacToe(); break;
-            case 3: std::cout << "Thanks for playing! Exiting program.\n"; break;
+            case 3: playMisereTicTacToe(); break;
+            case 4: std::cout << "Thanks for playing! Exiting program.\n"; break;
         }
-    } while (choice != 3);
+    } while (choice != 4);
 
     return 0;
 }
@@ -51,10 +53,9 @@ void playNumericalTicTacToe() {
     auto board = std::make_shared<NumericalBoard>();
     auto ui = std::make_shared<NumericalBoardConsoleUI>();
 
-    // 1. Call setup_players() which returns the array
+    //Call setup_players() which returns the array
     auto players = ui->setup_players();
 
-    // 2. Pass to Engine in the EXACT order: (Board, Players, UI)
     bgf::GameEngine<int> engine(board, players, ui);
     engine.run();
 
@@ -64,12 +65,11 @@ void playNumericalTicTacToe() {
 void playMemoryTicTacToe() {
     std::cout << "\n--- Starting Memory Tic-Tac-Toe ---\n";
 
-    // NOTE: Memory usually uses 'char' for symbols ('X' and 'O').
-    // If your team used 'int' or 'string', change <char> to match their Board class.
+
     auto board = std::make_shared<MemoryBoard>();
     auto ui = std::make_shared<MemoryConsoleUI>();
 
-    // 1. Call setup_players() for Memory
+    //Call setup_players() for Memory
     auto players = ui->setup_players();
 
     // 2. Pass to Engine
@@ -77,4 +77,21 @@ void playMemoryTicTacToe() {
     engine.run();
 
     std::cout << "\n--- Memory Tic-Tac-Toe Finished ---\n";
+}
+
+void playMisereTicTacToe() {
+    std::cout << "\n--- Starting Misere Tic-Tac-Toe ---\n";
+
+    // 1. Create Board and UI (using char because it uses 'X' and 'O')
+    auto board = std::make_shared<MisereBoard>();
+    auto ui = std::make_shared<MisereConsoleUI>();
+
+    // 2. Setup players (The UI will ask if they want Human, Random, or Smart AI)
+    auto players = ui->setup_players();
+
+    // 3. Run the engine
+    bgf::GameEngine<char> engine(board, players, ui);
+    engine.run();
+
+    std::cout << "\n--- Misere Tic-Tac-Toe Finished ---\n";
 }

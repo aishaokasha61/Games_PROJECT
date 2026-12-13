@@ -3,7 +3,7 @@
 std::array<std::shared_ptr<bgf::Player<int>>, 2> NumericalBoardConsoleUI::setup_players() {
     std::array<std::shared_ptr<bgf::Player<int>>, 2> players;
 
-    // --- Player 1 (Odd Numbers: 1, 3, 5, 7, 9) -> Symbol 1 ---
+    //Player 1 (Odd Numbers: 1, 3, 5, 7, 9) : Symbol 1
     std::string name1 = prompt_player_name("Player 1 (Odd numbers)");
     bgf::PlayerType type1 = prompt_player_type("Player 1");
 
@@ -13,7 +13,7 @@ std::array<std::shared_ptr<bgf::Player<int>>, 2> NumericalBoardConsoleUI::setup_
         players[0] = std::make_shared<bgf::RandomPlayer<int>>(name1, 1);
     }
 
-    // --- Player 2 (Even Numbers: 2, 4, 6, 8) -> Symbol 2 ---
+    //Player 2 (Even Numbers: 2, 4, 6, 8) : Symbol 2
     std::string name2 = prompt_player_name("Player 2 (Even numbers)");
     bgf::PlayerType type2 = prompt_player_type("Player 2");
 
@@ -41,7 +41,7 @@ std::optional<bgf::Move<int>> NumericalBoardConsoleUI::get_human_move(const bgf:
     // We use an infinite loop that only breaks when a perfectly valid move is returned
     while (true) {
 
-        // 1. Get Row (0-2) - MATCHES THE FRAMEWORK'S 0-BASED DISPLAY
+        // 1. Get Row (0-2)
         std::cout << "Enter row (0-2): ";
         while (!(std::cin >> row) || row < 0 || row > 2) {
             std::cin.clear();
@@ -57,14 +57,14 @@ std::optional<bgf::Move<int>> NumericalBoardConsoleUI::get_human_move(const bgf:
             std::cout << "Invalid input. Enter column (0-2): ";
         }
 
-        // 3. PRE-CHECK: Is the cell already occupied?
-        // (In NumericalBoard, 0 is the EMPTY_CELL)
+        //check is the cell already occupied?
+        //0 means empty cell
         if (board->get_cell(row, col) != 0) {
             std::cout << ">> Cell (" << row << ", " << col << ") is already occupied! Please choose an empty cell.\n\n";
-            continue; // Restarts the outer while(true) loop to ask for row/col again
+            continue; //will ask again bout row and col
         }
 
-        // 4. Get Number
+        //Get Number
         std::string valid_numbers = is_odd_player ? "1, 3, 5, 7, 9" : "2, 4, 6, 8";
         std::cout << "Enter number (" << valid_numbers << "): ";
 
@@ -78,8 +78,7 @@ std::optional<bgf::Move<int>> NumericalBoardConsoleUI::get_human_move(const bgf:
                 continue;
             }
 
-            // 5. PRE-CHECK: Is the number already used on the board?
-            // Since 'used_numbers' is private in NumericalBoard, we just scan the 3x3 grid (very fast)
+            // 5. check is the number already used on the board?
             bool number_used = false;
             for (int r = 0; r < 3; ++r) {
                 for (int c = 0; c < 3; ++c) {
