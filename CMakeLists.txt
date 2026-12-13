@@ -30,4 +30,8 @@ add_executable(Games_PROJECT
         InfinityBoard.h
         SUS.cpp
         SUS.h
+        FourByFour_Game.cpp
+        FourByFour_Game.h
+        Pyramid_Game.cpp
+        Pyramid_Game.h
 )
