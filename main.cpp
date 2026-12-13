@@ -1,97 +1,103 @@
-#include <iostream>
-#include <memory>
-#include <array>
-#include <limits>
-#include "BoardGame_FrameWork.h"
 
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <string>
+#include "BoardGame_FrameWork.h"
+ 
+#include "XO_Game.h"
+ 
 #include "MemoryBoard.h"
 #include "MemoryConsoleUI.h"
-
+ 
 #include "NumericalBoard.h"
 #include "NumericalBoardConsoleUI.h"
-
+ 
 #include "MisereBoard.h"
 #include "MisereConsoleUI.h"
-
-void playMemoryTicTacToe();
-void playNumericalTicTacToe();
-void playMisereTicTacToe();
-
+ 
+#include "FourInARow.h"
+ 
+#include "InfinityBoard.h"
+#include "InfinityConsoleUI.h"
+ 
+#include "SUS.h"
+ 
+#include "FourByFour_Game.h"
+#include "Pyramid_Game.h"
+#include "FiveByFive_Game.h"
+#include "Word_Game.h"
+ 
+template <typename BoardType, typename UIType, typename SymbolType = char>
+void run_game(const std::string& title) {
+    std::cout << "\n--- Starting " << title << " ---\n";
+ 
+    auto board = std::make_shared<BoardType>();
+    auto ui = std::make_shared<UIType>();
+ 
+    auto players = ui->setup_players();
+ 
+    bgf::GameEngine<SymbolType> engine(board, players, ui);
+    engine.run();
+ 
+    std::cout << "\n--- " << title << " Finished ---\n";
+}
+ 
+void play_xo()            { run_game<XOBoard, XOConsoleUI>("Classic X-O"); }
+void play_memory()        { run_game<MemoryBoard, MemoryConsoleUI>("Memory Tic-Tac-Toe"); }
+void play_numerical()     { run_game<NumericalBoard, NumericalBoardConsoleUI, int>("Numerical Tic-Tac-Toe"); }
+void play_misere()        { run_game<MisereBoard, MisereConsoleUI>("Misere Tic-Tac-Toe"); }
+void play_four_in_a_row() { run_game<FourInARowBoard, FourInARowConsoleUI>("Four-in-a-Row"); }
+void play_infinity()      { run_game<InfinityBoard, InfinityConsoleUI>("Infinity Tic-Tac-Toe"); }
+void play_sus()           { run_game<SUSBoard, SUSConsoleUI>("SUS"); }
+ 
 int main() {
+    const int EXIT_CHOICE = 0;
+    const int LAST_GAME = 11;
+ 
     int choice;
     do {
         std::cout << "\n=====================================\n";
-        std::cout << "   CS213 Board Game Suite (Part 2)   \n";
+        std::cout << "      CS213 Board Game Suite\n";
         std::cout << "=====================================\n";
-        std::cout << "1. Play Memory Tic-Tac-Toe\n";
-        std::cout << "2. Play Numerical Tic-Tac-Toe\n";
-        std::cout << "3. Play Misere Tic-Tac-Toe\n";
-        std::cout << "4. Exit\n";
+        std::cout << " 1. Classic X-O (3x3)\n";
+        std::cout << " 2. 4x4 Tic-Tac-Toe\n";
+        std::cout << " 3. Pyramid Tic-Tac-Toe\n";
+        std::cout << " 4. Infinity Tic-Tac-Toe\n";
+        std::cout << " 5. Memory Tic-Tac-Toe\n";
+        std::cout << " 6. Numerical Tic-Tac-Toe\n";
+        std::cout << " 7. Misere Tic-Tac-Toe\n";
+        std::cout << " 8. Four-in-a-Row\n";
+        std::cout << " 9. 5x5 Tic-Tac-Toe\n";
+        std::cout << "10. SUS\n";
+        std::cout << "11. Word Tic-Tac-Toe\n";
+        std::cout << " 0. Exit\n";
         std::cout << "-------------------------------------\n";
-        std::cout << "Enter your choice (1-4): ";
-
-        while (!(std::cin >> choice) || choice < 1 || choice > 4) {
+        std::cout << "Enter your choice (0-" << LAST_GAME << "): ";
+ 
+        while (!(std::cin >> choice) || choice < EXIT_CHOICE || choice > LAST_GAME) {
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            std::cout << "Invalid choice. Please enter 1, 2, 3, or 4: ";
+            std::cout << "Invalid choice. Please enter a number from 0 to " << LAST_GAME << ": ";
         }
-
+ 
         switch (choice) {
-            case 1: playMemoryTicTacToe(); break;
-            case 2: playNumericalTicTacToe(); break;
-            case 3: playMisereTicTacToe(); break;
-            case 4: std::cout << "Thanks for playing! Exiting program.\n"; break;
+        case 1:  play_xo(); break;
+        case 2:  play_four_by_four(); break;
+        case 3:  play_pyramid(); break;
+        case 4:  play_infinity(); break;
+        case 5:  play_memory(); break;
+        case 6:  play_numerical(); break;
+        case 7:  play_misere(); break;
+        case 8:  play_four_in_a_row(); break;
+        case 9:  play_five_by_five(); break;
+        case 10: play_sus(); break;
+        case 11: play_word(); break;
+        case EXIT_CHOICE:
+            std::cout << "Thanks for playing! Exiting program.\n";
+            break;
         }
-    } while (choice != 4);
-
+    } while (choice != EXIT_CHOICE);
+ 
     return 0;
-}
-
-void playNumericalTicTacToe() {
-    std::cout << "\n--- Starting Numerical Tic-Tac-Toe ---\n";
-
-    auto board = std::make_shared<NumericalBoard>();
-    auto ui = std::make_shared<NumericalBoardConsoleUI>();
-
-    //Call setup_players() which returns the array
-    auto players = ui->setup_players();
-
-    bgf::GameEngine<int> engine(board, players, ui);
-    engine.run();
-
-    std::cout << "\n--- Numerical Tic-Tac-Toe Finished ---\n";
-}
-
-void playMemoryTicTacToe() {
-    std::cout << "\n--- Starting Memory Tic-Tac-Toe ---\n";
-
-
-    auto board = std::make_shared<MemoryBoard>();
-    auto ui = std::make_shared<MemoryConsoleUI>();
-
-    //Call setup_players() for Memory
-    auto players = ui->setup_players();
-
-    // 2. Pass to Engine
-    bgf::GameEngine<char> engine(board, players, ui);
-    engine.run();
-
-    std::cout << "\n--- Memory Tic-Tac-Toe Finished ---\n";
-}
-
-void playMisereTicTacToe() {
-    std::cout << "\n--- Starting Misere Tic-Tac-Toe ---\n";
-
-    // 1. Create Board and UI (using char because it uses 'X' and 'O')
-    auto board = std::make_shared<MisereBoard>();
-    auto ui = std::make_shared<MisereConsoleUI>();
-
-    // 2. Setup players (The UI will ask if they want Human, Random, or Smart AI)
-    auto players = ui->setup_players();
-
-    // 3. Run the engine
-    bgf::GameEngine<char> engine(board, players, ui);
-    engine.run();
-
-    std::cout << "\n--- Misere Tic-Tac-Toe Finished ---\n";
 }
