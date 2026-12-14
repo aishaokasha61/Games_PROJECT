@@ -30,4 +30,10 @@ add_executable(Games_PROJECT
         InfinityBoard.h
         SUS.cpp
         SUS.h
+        DiamondBoard.h
+        DiamondBoard.cpp
+        DiamondSmartAI.h
+        DiamondSmartAI.cpp
+        DiamondConsoleUI.h
+        DiamondConsoleUI.cpp
 )

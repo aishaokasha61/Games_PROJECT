@@ -13,9 +13,13 @@
 #include "MisereBoard.h"
 #include "MisereConsoleUI.h"
 
+#include "DiamondBoard.h"
+#include "DiamondConsoleUI.h"
+
 void playMemoryTicTacToe();
 void playNumericalTicTacToe();
 void playMisereTicTacToe();
+void playDiamondTicTacToe();
 
 int main() {
     int choice;
@@ -26,23 +30,25 @@ int main() {
         std::cout << "1. Play Memory Tic-Tac-Toe\n";
         std::cout << "2. Play Numerical Tic-Tac-Toe\n";
         std::cout << "3. Play Misere Tic-Tac-Toe\n";
-        std::cout << "4. Exit\n";
+        std::cout << "4. Play Diamond Tic-Tac-Toe\n";
+        std::cout << "5. Exit\n";
         std::cout << "-------------------------------------\n";
-        std::cout << "Enter your choice (1-4): ";
+        std::cout << "Enter your choice (1-5): ";
 
-        while (!(std::cin >> choice) || choice < 1 || choice > 4) {
+        while (!(std::cin >> choice) || choice < 1 || choice > 5) {
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            std::cout << "Invalid choice. Please enter 1, 2, 3, or 4: ";
+            std::cout << "Invalid choice. Please enter 1, 2, 3, 4, or 5: ";
         }
 
         switch (choice) {
             case 1: playMemoryTicTacToe(); break;
             case 2: playNumericalTicTacToe(); break;
             case 3: playMisereTicTacToe(); break;
-            case 4: std::cout << "Thanks for playing! Exiting program.\n"; break;
+            case 4: playDiamondTicTacToe(); break;
+            case 5: std::cout << "Thanks for playing! Exiting program.\n"; break;
         }
-    } while (choice != 4);
+    } while (choice != 5);
 
     return 0;
 }
@@ -94,4 +100,14 @@ void playMisereTicTacToe() {
     engine.run();
 
     std::cout << "\n--- Misere Tic-Tac-Toe Finished ---\n";
+}
+
+void playDiamondTicTacToe() {
+    std::cout << "\n--- Starting Diamond Tic-Tac-Toe ---\n";
+    auto board = std::make_shared<DiamondBoard>();
+    auto ui = std::make_shared<DiamondConsoleUI>();
+    auto players = ui->setup_players();
+    bgf::GameEngine<char> engine(board, players, ui);
+    engine.run();
+    std::cout << "\n--- Diamond Tic-Tac-Toe Finished ---\n";
 }
