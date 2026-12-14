@@ -36,4 +36,14 @@ add_executable(Games_PROJECT
         DiamondSmartAI.cpp
         DiamondConsoleUI.h
         DiamondConsoleUI.cpp
+        FourByFour_Game.cpp
+        FourByFour_Game.h
+        Pyramid_Game.cpp
+        Pyramid_Game.h
+        FiveByFive_Game.cpp
+        FiveByFive_Game.h
+        InfinityConsoleUI.cpp
+        InfinityConsoleUI.h
+        Word_Game.cpp
+        Word_Game.h
 )

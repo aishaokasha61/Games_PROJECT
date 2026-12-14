@@ -178,3 +178,4 @@ std::optional<bgf::Move<char>> XOConsoleUI::get_human_move(const bgf::Player<cha
 
     return bgf::Move<char>(x, y, player.get_symbol());
 }
+
