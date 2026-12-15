@@ -5,12 +5,21 @@
 DiamondSmartAI::DiamondSmartAI(std::string name, char symbol)
     : bgf::Player<char>(name, symbol, bgf::PlayerType::AI) {}
 
+int DiamondSmartAI::evaluate_board(bgf::Board<char>* board, const bgf::Player<char>& ai, const bgf::Player<char>& opp) {
+     return 0;
+}
+
 int DiamondSmartAI::minimax(bgf::Board<char>* board, int depth, bool is_maximizing,
                             int alpha, int beta, const bgf::Player<char>& ai, const bgf::Player<char>& opp) {
-    // Terminal states
-    if (board->is_win(ai)) return 1000 - depth; // Win sooner is better
-    if (board->is_win(opp)) return -1000 + depth; // Lose later is better
+    //terminal states (Win/Loss/Draw)
+    if (board->is_win(ai)) return 1000 - depth;
+    if (board->is_win(opp)) return -1000 + depth;
     if (board->is_draw(ai)) return 0;
+
+    //depth limit: Stop searching if we looked 4 moves ahead
+    if (depth >= MAX_DEPTH) {
+        return evaluate_board(board, ai, opp);
+    }
 
     char current_symbol = is_maximizing ? ai.get_symbol() : opp.get_symbol();
     std::vector<bgf::Move<char>> moves = board->get_valid_moves(current_symbol);
@@ -23,7 +32,7 @@ int DiamondSmartAI::minimax(bgf::Board<char>* board, int depth, bool is_maximizi
             board->undo_move(move);
             max_eval = std::max(max_eval, eval);
             alpha = std::max(alpha, eval);
-            if (beta <= alpha) break; // Prune
+            if (beta <= alpha) break; // Alpha-Beta Pruning
         }
         return max_eval;
     } else {
@@ -34,7 +43,7 @@ int DiamondSmartAI::minimax(bgf::Board<char>* board, int depth, bool is_maximizi
             board->undo_move(move);
             min_eval = std::min(min_eval, eval);
             beta = std::min(beta, eval);
-            if (beta <= alpha) break; // Prune
+            if (beta <= alpha) break;
         }
         return min_eval;
     }
@@ -63,6 +72,7 @@ std::optional<bgf::Move<char>> DiamondSmartAI::choose_move() {
 
     for (const auto& move : moves) {
         sim_board->update_board(move);
+        // Start minimax at depth 0
         int score = minimax(sim_board.get(), 0, false, alpha, beta, ai_player, opp_player);
         sim_board->undo_move(move);
 

@@ -1,4 +1,4 @@
-#include "Infinity_Game.h"
+#include "InfinityBoard.h"
 
 InfinityBoard::InfinityBoard()
     : bgf::Board<char>(3, 3, BLANK) {
