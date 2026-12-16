@@ -35,11 +35,11 @@ template <typename BoardT, typename PlayerT, typename = void>
 struct HasIsLose : std::false_type {};
 
 template <typename BoardT, typename PlayerT>
-struct HasIsLose<BoardT, PlayerT, std::void_t<decltype(std::declval<BoardT*>()->is_lose(std::declval<PlayerT*>()))>>
+struct HasIsLose<BoardT, PlayerT, std::void_t<decltype(std::declval<BoardT*>()->is_lose(std::declval<const PlayerT&>()))>>
     : std::true_type {};
 
 template <typename BoardT, typename PlayerT>
-bool EvalLose(BoardT* board, PlayerT* player) {
+bool EvalLose(BoardT* board, const PlayerT& player) {
     if constexpr (HasIsLose<BoardT, PlayerT>::value) {
         return board->is_lose(player);
     } else {
@@ -308,7 +308,7 @@ private:
             mv = std::make_unique<bgf::Move<char>>(r, c, sym);
         }
 
-        if (!board_->update_board(mv.get())) {
+        if (!board_->update_board(*mv)) {
             if (errOut) *errOut = "Invalid move. Try another cell.";
             return false;
         }
@@ -329,27 +329,27 @@ private:
         bgf::Player<char>* current = (turn_ == 0) ? p1_.get() : p2_.get();
         bgf::Player<char>* other = (turn_ == 0) ? p2_.get() : p1_.get();
 
-        if (board_->is_win(current)) {
+        if (board_->is_win(*current)) {
             over_ = true;
             winner_ = turn_;
             return;
         }
-        if (EvalLose(board_.get(), current)) {
+        if (EvalLose(board_.get(), *current)) {
             over_ = true;
             winner_ = 1 - turn_;
             return;
         }
-        if (board_->is_win(other)) {
+        if (board_->is_win(*other)) {
             over_ = true;
             winner_ = 1 - turn_;
             return;
         }
-        if (EvalLose(board_.get(), other)) {
+        if (EvalLose(board_.get(), *other)) {
             over_ = true;
             winner_ = turn_;
             return;
         }
-        if (board_->is_draw(current) || board_->game_is_over(current)) {
+        if (board_->is_draw(*current) || board_->game_is_over(*current)) {
             over_ = true;
             winner_ = 2;
         }
@@ -408,7 +408,7 @@ private:
                     list.push_back({r, c, -1, -1, 'U', 0});
                 } else if (def_.inputKind == InputKind::Letter) {
                     const char commonLetters[] = "AEIOURSTLNMDG";
-                    for (int i = 0; commonLetters[i] != ' '; ++i) {
+                    for (int i = 0; commonLetters[i] != '\0'; ++i) {
                         list.push_back({r, c, -1, -1, commonLetters[i], 0});
                     }
                 } else {
@@ -420,7 +420,6 @@ private:
     }
 
     CandidateMove pickSmartMove(const std::vector<CandidateMove>& moves) const {
-        // Prefer center cells for strategic positioning when available
         int centerR = def_.rows / 2;
         int centerC = def_.cols / 2;
         std::vector<CandidateMove> shuffled = moves;
@@ -431,7 +430,6 @@ private:
                 return m;
             }
         }
-        // Prefer corners next
         for (const auto& m : shuffled) {
             if ((m.r == 0 || m.r == def_.rows - 1) && (m.c == 0 || m.c == def_.cols - 1)) {
                 return m;
@@ -543,7 +541,6 @@ public:
         if (empties.empty()) return false;
 
         if (mode_ == PlayerMode::VsSmart) {
-            // Check if any (cell, number) completes a line summing to 15
             for (auto [r, c] : empties) {
                 for (int num : avail) {
                     auto copy = matrix;
@@ -617,17 +614,17 @@ private:
             return false;
         }
         bgf::Move<int> mv(r, c, num);
-        if (!board_->update_board(&mv)) {
+        if (!board_->update_board(mv)) {
             if (errOut) *errOut = "Cell is already occupied.";
             return false;
         }
         used_.insert(num);
 
         bgf::Player<int>* cur = (turn_ == 0) ? p1_.get() : p2_.get();
-        if (board_->is_win(cur)) {
+        if (board_->is_win(*cur)) {
             over_ = true;
             winner_ = turn_;
-        } else if (board_->is_draw(cur) || board_->game_is_over(cur)) {
+        } else if (board_->is_draw(*cur) || board_->game_is_over(*cur)) {
             over_ = true;
             winner_ = 2;
         } else {
