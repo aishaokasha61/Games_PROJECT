@@ -4,10 +4,10 @@
 #include <string>
 #include <vector>
 
-enum class PlayerMode {
-    TwoPlayers = 0,
-    VsRandom = 1,
-    VsSmart = 2
+enum class ControllerType {
+    Human = 0,
+    Random = 1,
+    Smart = 2
 };
 
 enum class InputKind {
@@ -77,7 +77,8 @@ const std::vector<GameDefinition>& GetGameCatalog();
 
 std::unique_ptr<IGameSession> CreateGameSession(
     int gameId,
-    PlayerMode mode,
-    const std::string& p1Name = "Player 1",
-    const std::string& p2Name = "Player 2"
+    ControllerType p1Type,
+    ControllerType p2Type,
+    const std::string& p1Name = "",
+    const std::string& p2Name = ""
 );

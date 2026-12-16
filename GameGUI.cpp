@@ -15,7 +15,6 @@ namespace {
 constexpr UINT_PTR kAiTimerId = 101;
 constexpr UINT kAiDelayMs = 340;
 
-// Warm, high-contrast palette (Cream, Slate, Rust, Olive, Gold)
 const COLORREF kColBg         = RGB(246, 241, 232);
 const COLORREF kColSurface    = RGB(255, 253, 249);
 const COLORREF kColHeader     = RGB(34, 45, 58);
@@ -32,19 +31,19 @@ const COLORREF kColHover      = RGB(238, 232, 221);
 
 struct HitRegion {
     RECT rect{};
-    int actionType = 0; // 1=mode, 2=gameCard, 3=back, 4=reset, 5=cell, 6=optionBtn
+    int actionType = 0; // 1=p1Type, 7=p2Type, 2=gameCard, 3=back, 4=reset, 5=cell, 6=optionBtn
     int valueA = 0;
     int valueB = 0;
 };
 
 struct AppState {
     bool inGame = false;
-    PlayerMode selectedMode = PlayerMode::TwoPlayers;
+    ControllerType p1Type = ControllerType::Human;
+    ControllerType p2Type = ControllerType::Human;
     int activeGameId = 1;
     std::unique_ptr<IGameSession> session;
     SessionSnapshot snap;
 
-    // Interactive move state
     int selectedOriginR = -1;
     int selectedOriginC = -1;
     int selectedNumber = 0;
@@ -64,8 +63,17 @@ struct AppState {
 
 AppState g_app;
 
+const char* ControllerShortLabel(ControllerType t) {
+    switch (t) {
+        case ControllerType::Random: return "Random";
+        case ControllerType::Smart:  return "Smart AI";
+        case ControllerType::Human:
+        default:                     return "Human";
+    }
+}
+
 void InitFonts() {
-    g_app.fontTitle = CreateFontA(28, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+    g_app.fontTitle = CreateFontA(26, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_SWISS, "Segoe UI");
     g_app.fontSubtitle = CreateFontA(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
@@ -74,10 +82,10 @@ void InitFonts() {
     g_app.fontCardTitle = CreateFontA(19, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_SWISS, "Segoe UI");
-    g_app.fontBody = CreateFontA(16, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+    g_app.fontBody = CreateFontA(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_SWISS, "Segoe UI");
-    g_app.fontSmall = CreateFontA(14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+    g_app.fontSmall = CreateFontA(13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_SWISS, "Segoe UI");
     g_app.fontPiece = CreateFontA(34, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
@@ -127,6 +135,12 @@ bool PtIn(const RECT& r, POINT p) {
     return PtInRect(&r, p) != FALSE;
 }
 
+void ScheduleComputerMoveIfNeeded(HWND hwnd) {
+    if (g_app.inGame && g_app.session && !g_app.snap.over && g_app.session->isComputerTurn()) {
+        SetTimer(hwnd, kAiTimerId, kAiDelayMs, nullptr);
+    }
+}
+
 void SyncDefaultsForTurn() {
     if (!g_app.session) return;
     g_app.snap = g_app.session->snapshot();
@@ -154,64 +168,103 @@ void SyncDefaultsForTurn() {
 }
 
 void StartGame(HWND hwnd, int gameId) {
+    KillTimer(hwnd, kAiTimerId);
     g_app.activeGameId = gameId;
-    std::string p2 = (g_app.selectedMode == PlayerMode::TwoPlayers) ? "Player 2" : "Computer";
-    g_app.session = CreateGameSession(gameId, g_app.selectedMode, "Player 1", p2);
+    g_app.session = CreateGameSession(gameId, g_app.p1Type, g_app.p2Type);
     g_app.inGame = true;
     g_app.feedbackMsg.clear();
     g_app.selectedChar = (gameId == 10) ? 'S' : 'A';
     g_app.selectedNumber = 1;
     SyncDefaultsForTurn();
-    KillTimer(hwnd, kAiTimerId);
     InvalidateRect(hwnd, nullptr, FALSE);
+    ScheduleComputerMoveIfNeeded(hwnd);
+}
+
+void RenderSelectorPanel(
+    HDC hdc,
+    int x,
+    int y,
+    int w,
+    int h,
+    const std::string& label,
+    ControllerType selected,
+    COLORREF accent,
+    COLORREF accentSoft,
+    int actionType
+) {
+    RECT panel{x, y, x + w, y + h};
+    DrawRoundBox(hdc, panel, kColSurface, kColBorder, 12, 1);
+
+    RECT lblRect{x + 12, y + 5, x + w - 12, y + 23};
+    DrawLeftText(hdc, label, lblRect, g_app.fontSmall, accent);
+
+    const char* opts[3] = {"Human", "Random", "Smart AI"};
+    int innerPad = 10;
+    int btnGap = 8;
+    int btnW = std::max(60, (w - innerPad * 2 - btnGap * 2) / 3);
+    int btnY = y + 26;
+    int btnH = h - 34;
+
+    for (int i = 0; i < 3; ++i) {
+        int bx = x + innerPad + i * (btnW + btnGap);
+        RECT b{bx, btnY, bx + btnW, btnY + btnH};
+        bool active = (static_cast<int>(selected) == i);
+        bool hovered = PtIn(b, g_app.mousePt);
+        COLORREF fill = active ? accent : (hovered ? accentSoft : kColBg);
+        COLORREF border = active ? accent : (hovered ? accent : kColBorder);
+        COLORREF txt = active ? RGB(255, 255, 255) : kColTextDark;
+        DrawRoundBox(hdc, b, fill, border, 8, active ? 2 : 1);
+        DrawCenteredText(hdc, opts[i], b, g_app.fontBody, txt);
+        g_app.regions.push_back({b, actionType, i, 0});
+    }
 }
 
 void RenderHome(HDC hdc, int width, int height) {
     g_app.regions.clear();
 
     // Top banner
-    RECT headerRect{0, 0, width, 86};
+    RECT headerRect{0, 0, width, 80};
     HBRUSH hdrBrush = CreateSolidBrush(kColHeader);
     FillRect(hdc, &headerRect, hdrBrush);
     DeleteObject(hdrBrush);
 
-    RECT titleRect{28, 14, width - 28, 48};
+    RECT titleRect{28, 12, std::max(300, width - 300), 44};
     DrawLeftText(hdc, "Board Games Studio  |  CS213 Project", titleRect, g_app.fontTitle, RGB(255, 255, 255));
-    RECT subRect{28, 50, width - 28, 76};
-    DrawLeftText(hdc, "Select an opponent mode below, then click any game card to launch.", subRect, g_app.fontSmall, RGB(203, 213, 225));
+    RECT subRect{28, 46, std::max(300, width - 300), 70};
+    DrawLeftText(hdc, "Choose Player 1 and Player 2 modes, then click any game card to launch.", subRect, g_app.fontSmall, RGB(203, 213, 225));
 
-    // Mode selector bar
-    const char* modeLabels[3] = {"2 Players (Local)", "Vs Random Computer", "Vs Smart AI"};
-    int pillW = 200;
-    int pillH = 40;
-    int gap = 14;
-    int totalPillW = pillW * 3 + gap * 2;
-    int startX = std::max(24, (width - totalPillW) / 2);
-    int pillY = 104;
+    // Active matchup badge on the right side of the header
+    std::string matchup = std::string(ControllerShortLabel(g_app.p1Type)) + "  vs  " + ControllerShortLabel(g_app.p2Type);
+    RECT badgeRect{width - 282, 21, width - 28, 59};
+    DrawRoundBox(hdc, badgeRect, RGB(49, 64, 80), RGB(90, 110, 130), 10, 1);
+    DrawCenteredText(hdc, matchup, badgeRect, g_app.fontBody, kColGold);
 
-    for (int i = 0; i < 3; ++i) {
-        RECT r{startX + i * (pillW + gap), pillY, startX + i * (pillW + gap) + pillW, pillY + pillH};
-        bool active = (static_cast<int>(g_app.selectedMode) == i);
-        bool hovered = PtIn(r, g_app.mousePt);
-        COLORREF fill = active ? kColRust : (hovered ? kColHover : kColSurface);
-        COLORREF border = active ? kColRust : kColBorder;
-        COLORREF txt = active ? RGB(255, 255, 255) : kColTextDark;
-        DrawRoundBox(hdc, r, fill, border, 10, active ? 2 : 1);
-        DrawCenteredText(hdc, modeLabels[i], r, g_app.fontBody, txt);
-        g_app.regions.push_back({r, 1, i, 0});
-    }
+    // Dual selector panels: Player 1 & Player 2
+    int marginX = 28;
+    int vsGap = 56;
+    int panelW = std::min(520, std::max(300, (width - marginX * 2 - vsGap) / 2));
+    int totalRowW = panelW * 2 + vsGap;
+    int leftX = (width - totalRowW) / 2;
+    int rightX = leftX + panelW + vsGap;
+    int panelY = 92;
+    int panelH = 68;
+
+    RenderSelectorPanel(hdc, leftX, panelY, panelW, panelH, "Player 1  (X  /  Odd)", g_app.p1Type, kColRust, kColRustSoft, 1);
+    RenderSelectorPanel(hdc, rightX, panelY, panelW, panelH, "Player 2  (O  /  Even)", g_app.p2Type, kColOlive, kColOliveSoft, 7);
+
+    RECT vsRect{leftX + panelW + 6, panelY + 18, rightX - 6, panelY + 50};
+    DrawCenteredText(hdc, "VS", vsRect, g_app.fontCardTitle, kColTextMuted);
 
     // 4x3 grid of 12 games
     const auto& catalog = GetGameCatalog();
     int cols = 4;
     int rows = 3;
-    int marginX = 28;
-    int topY = 162;
-    int bottomMargin = 24;
-    int cardGap = 16;
+    int topY = 174;
+    int bottomMargin = 20;
+    int cardGap = 14;
 
     int availW = std::max(600, width - marginX * 2 - cardGap * (cols - 1));
-    int availH = std::max(360, height - topY - bottomMargin - cardGap * (rows - 1));
+    int availH = std::max(340, height - topY - bottomMargin - cardGap * (rows - 1));
     int cardW = availW / cols;
     int cardH = availH / rows;
 
@@ -225,18 +278,17 @@ void RenderHome(HDC hdc, int width, int height) {
         bool hovered = PtIn(card, g_app.mousePt);
         DrawRoundBox(hdc, card, hovered ? kColGoldSoft : kColSurface, hovered ? kColRust : kColBorder, 14, hovered ? 2 : 1);
 
-        // Accent strip
-        RECT badge{x + 14, y + 14, x + 78, y + 36};
+        RECT badge{x + 14, y + 12, x + 78, y + 34};
         COLORREF badgeCol = (idx % 2 == 0) ? kColRustSoft : kColOliveSoft;
         COLORREF badgeTxt = (idx % 2 == 0) ? kColRust : kColOlive;
         DrawRoundBox(hdc, badge, badgeCol, badgeCol, 6, 1);
         std::string dimStr = std::to_string(catalog[idx].rows) + "x" + std::to_string(catalog[idx].cols);
         DrawCenteredText(hdc, dimStr, badge, g_app.fontSmall, badgeTxt);
 
-        RECT cTitle{x + 14, y + 44, x + cardW - 14, y + 72};
+        RECT cTitle{x + 14, y + 42, x + cardW - 14, y + 68};
         DrawLeftText(hdc, catalog[idx].menuName, cTitle, g_app.fontCardTitle, kColTextDark);
 
-        RECT cSub{x + 14, y + 74, x + cardW - 14, y + cardH - 12};
+        RECT cSub{x + 14, y + 70, x + cardW - 14, y + cardH - 10};
         DrawLeftText(hdc, catalog[idx].subtitle, cSub, g_app.fontSmall, kColTextMuted, true);
 
         g_app.regions.push_back({card, 2, catalog[idx].id, 0});
@@ -246,6 +298,7 @@ void RenderHome(HDC hdc, int width, int height) {
 void RenderGame(HDC hdc, int width, int height) {
     g_app.regions.clear();
     const auto& snap = g_app.snap;
+    bool isBotTurn = (g_app.session && g_app.session->isComputerTurn());
 
     // Top bar
     RECT headerRect{0, 0, width, 74};
@@ -269,20 +322,21 @@ void RenderGame(HDC hdc, int width, int height) {
     DrawCenteredText(hdc, snap.gameTitle, titleRect, g_app.fontTitle, RGB(255, 255, 255));
 
     // Player badges & Status card
-    int panelW = std::min(820, width - 48);
+    int panelW = std::min(880, std::max(400, width - 48));
     int panelX = (width - panelW) / 2;
+    int pBoxW = std::min(245, std::max(120, (panelW - 220) / 2));
 
-    RECT p1Box{panelX, 88, panelX + 240, 132};
+    RECT p1Box{panelX, 88, panelX + pBoxW, 132};
     bool p1Active = (!snap.over && snap.currentTurn == 0);
     DrawRoundBox(hdc, p1Box, p1Active ? kColRustSoft : kColSurface, p1Active ? kColRust : kColBorder, 10, p1Active ? 2 : 1);
     DrawCenteredText(hdc, snap.p1Label, p1Box, g_app.fontBody, kColRust);
 
-    RECT p2Box{panelX + panelW - 240, 88, panelX + panelW, 132};
+    RECT p2Box{panelX + panelW - pBoxW, 88, panelX + panelW, 132};
     bool p2Active = (!snap.over && snap.currentTurn == 1);
     DrawRoundBox(hdc, p2Box, p2Active ? kColOliveSoft : kColSurface, p2Active ? kColOlive : kColBorder, 10, p2Active ? 2 : 1);
     DrawCenteredText(hdc, snap.p2Label, p2Box, g_app.fontBody, kColOlive);
 
-    RECT statusBox{panelX + 252, 88, panelX + panelW - 252, 132};
+    RECT statusBox{panelX + pBoxW + 12, 88, panelX + panelW - pBoxW - 12, 132};
     COLORREF stFill = snap.over ? kColGoldSoft : kColSurface;
     COLORREF stBorder = snap.over ? kColGold : kColBorder;
     DrawRoundBox(hdc, statusBox, stFill, stBorder, 10, snap.over ? 2 : 1);
@@ -294,8 +348,9 @@ void RenderGame(HDC hdc, int width, int height) {
     COLORREF hintCol = g_app.feedbackMsg.empty() ? kColTextMuted : kColRust;
     DrawCenteredText(hdc, bottomHint, hintRect, g_app.fontSmall, hintCol);
 
-    // Bottom tray height reservation (for Number / SUS / Letter pickers)
-    bool hasPicker = !snap.over &&
+    // Show interactive picker tray only if at least one human player is participating
+    bool anyHuman = (g_app.p1Type == ControllerType::Human || g_app.p2Type == ControllerType::Human);
+    bool hasPicker = !snap.over && anyHuman &&
         (snap.inputKind == InputKind::Number || snap.inputKind == InputKind::SUSChoice || snap.inputKind == InputKind::Letter);
     int pickerTrayH = hasPicker ? 92 : 20;
 
@@ -327,7 +382,7 @@ void RenderGame(HDC hdc, int width, int height) {
             RECT cellR{x, y, x + cellSize, y + cellSize};
 
             bool isOrigin = (snap.inputKind == InputKind::Slide && r == g_app.selectedOriginR && c == g_app.selectedOriginC);
-            bool hovered = (!snap.over && PtIn(cellR, g_app.mousePt));
+            bool hovered = (!snap.over && !isBotTurn && PtIn(cellR, g_app.mousePt));
 
             COLORREF fill = kColSurface;
             COLORREF border = kColBorder;
@@ -377,7 +432,9 @@ void RenderGame(HDC hdc, int width, int height) {
                 bool sel = (g_app.selectedNumber == val);
                 DrawRoundBox(hdc, b, sel ? kColRust : kColSurface, sel ? kColRust : kColBorder, 10, sel ? 2 : 1);
                 DrawCenteredText(hdc, std::to_string(val), b, g_app.fontCardTitle, sel ? RGB(255, 255, 255) : kColTextDark);
-                g_app.regions.push_back({b, 6, val, 0});
+                if (!isBotTurn) {
+                    g_app.regions.push_back({b, 6, val, 0});
+                }
             }
         } else if (snap.inputKind == InputKind::SUSChoice) {
             const char opts[2] = {'S', 'U'};
@@ -391,10 +448,11 @@ void RenderGame(HDC hdc, int width, int height) {
                 bool sel = (g_app.selectedChar == opts[i]);
                 DrawRoundBox(hdc, b, sel ? kColOlive : kColSurface, sel ? kColOlive : kColBorder, 10, sel ? 2 : 1);
                 DrawCenteredText(hdc, std::string(1, opts[i]), b, g_app.fontCardTitle, sel ? RGB(255, 255, 255) : kColTextDark);
-                g_app.regions.push_back({b, 6, opts[i], 0});
+                if (!isBotTurn) {
+                    g_app.regions.push_back({b, 6, opts[i], 0});
+                }
             }
         } else if (snap.inputKind == InputKind::Letter) {
-            // Two rows of A-Z buttons + keyboard typing support
             int btnW = 30;
             int btnH = 32;
             int gap = 5;
@@ -409,7 +467,9 @@ void RenderGame(HDC hdc, int width, int height) {
                 bool sel = (g_app.selectedChar == ch);
                 DrawRoundBox(hdc, b, sel ? kColRust : kColSurface, sel ? kColRust : kColBorder, 6, sel ? 2 : 1);
                 DrawCenteredText(hdc, std::string(1, ch), b, g_app.fontSmall, sel ? RGB(255, 255, 255) : kColTextDark);
-                g_app.regions.push_back({b, 6, ch, 0});
+                if (!isBotTurn) {
+                    g_app.regions.push_back({b, 6, ch, 0});
+                }
             }
         }
     }
@@ -455,10 +515,7 @@ void HandleCellClick(HWND hwnd, int r, int c) {
 
     SyncDefaultsForTurn();
     InvalidateRect(hwnd, nullptr, FALSE);
-
-    if (g_app.session->isComputerTurn()) {
-        SetTimer(hwnd, kAiTimerId, kAiDelayMs, nullptr);
-    }
+    ScheduleComputerMoveIfNeeded(hwnd);
 }
 
 void HandleClick(HWND hwnd, POINT pt) {
@@ -467,7 +524,12 @@ void HandleClick(HWND hwnd, POINT pt) {
 
         if (!g_app.inGame) {
             if (reg.actionType == 1) {
-                g_app.selectedMode = static_cast<PlayerMode>(reg.valueA);
+                g_app.p1Type = static_cast<ControllerType>(reg.valueA);
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return;
+            }
+            if (reg.actionType == 7) {
+                g_app.p2Type = static_cast<ControllerType>(reg.valueA);
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return;
             }
@@ -525,7 +587,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         }
 
         case WM_CHAR: {
-            if (g_app.inGame && !g_app.snap.over) {
+            if (g_app.inGame && !g_app.snap.over && g_app.session && !g_app.session->isComputerTurn()) {
                 char ch = static_cast<char>(std::toupper(static_cast<unsigned char>(wParam)));
                 if (g_app.snap.inputKind == InputKind::Letter && ch >= 'A' && ch <= 'Z') {
                     g_app.selectedChar = ch;
@@ -553,9 +615,15 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 KillTimer(hwnd, kAiTimerId);
                 if (g_app.inGame && g_app.session && g_app.session->isComputerTurn()) {
                     std::string err;
-                    g_app.session->stepComputerTurn(&err);
+                    bool moved = g_app.session->stepComputerTurn(&err);
                     SyncDefaultsForTurn();
+                    if (!moved && !err.empty()) {
+                        g_app.feedbackMsg = err;
+                    }
                     InvalidateRect(hwnd, nullptr, FALSE);
+                    if (moved) {
+                        ScheduleComputerMoveIfNeeded(hwnd);
+                    }
                 }
             }
             return 0;

@@ -31,6 +31,16 @@ std::mt19937& rng() {
     return gen;
 }
 
+std::string DefaultPlayerName(ControllerType type, int playerNum) {
+    std::string idx = std::to_string(playerNum);
+    switch (type) {
+        case ControllerType::Random: return "Random " + idx;
+        case ControllerType::Smart:  return "Smart AI " + idx;
+        case ControllerType::Human:
+        default:                     return "Player " + idx;
+    }
+}
+
 template <typename BoardT, typename PlayerT, typename = void>
 struct HasIsLose : std::false_type {};
 
@@ -83,7 +93,8 @@ class CharBoardSession : public IGameSession {
 public:
     CharBoardSession(
         const GameDefinition& def,
-        PlayerMode mode,
+        ControllerType p1Type,
+        ControllerType p2Type,
         const std::string& p1Name,
         const std::string& p2Name,
         bool isMemory = false,
@@ -91,9 +102,10 @@ public:
         bool isDiamond = false
     )
         : def_(def),
-          mode_(mode),
-          p1Name_(p1Name.empty() ? "Player 1" : p1Name),
-          p2Name_(p2Name.empty() ? (mode == PlayerMode::TwoPlayers ? "Player 2" : "Computer") : p2Name),
+          p1Type_(p1Type),
+          p2Type_(p2Type),
+          p1Name_(p1Name.empty() ? DefaultPlayerName(p1Type, 1) : p1Name),
+          p2Name_(p2Name.empty() ? DefaultPlayerName(p2Type, 2) : p2Name),
           isMemory_(isMemory),
           isPyramid_(isPyramid),
           isDiamond_(isDiamond) {
@@ -105,7 +117,7 @@ public:
     }
 
     bool isComputerTurn() const override {
-        return !over_ && mode_ != PlayerMode::TwoPlayers && turn_ == 1;
+        return !over_ && activeType() != ControllerType::Human;
     }
 
     SessionSnapshot snapshot() const override {
@@ -175,7 +187,13 @@ public:
         } else {
             const std::string& activeName = (turn_ == 0) ? p1Name_ : p2Name_;
             snap.statusText = activeName + "'s Turn";
-            snap.subStatusText = def_.rulesHint;
+            if (activeType() != ControllerType::Human) {
+                snap.subStatusText = (activeType() == ControllerType::Smart)
+                                         ? "Smart AI is choosing a move..."
+                                         : "Random computer is picking a move...";
+            } else {
+                snap.subStatusText = def_.rulesHint;
+            }
         }
 
         return snap;
@@ -203,7 +221,7 @@ public:
 
     bool stepComputerTurn(std::string* errOut) override {
         if (!isComputerTurn()) return false;
-        auto moves = generateLegalMoves(1);
+        auto moves = generateLegalMoves(turn_);
         if (moves.empty()) {
             over_ = true;
             winner_ = 2;
@@ -211,7 +229,7 @@ public:
         }
 
         CandidateMove chosen = moves[0];
-        if (mode_ == PlayerMode::VsSmart) {
+        if (activeType() == ControllerType::Smart) {
             chosen = pickSmartMove(moves);
         } else {
             std::uniform_int_distribution<size_t> dist(0, moves.size() - 1);
@@ -223,7 +241,8 @@ public:
 
 private:
     GameDefinition def_;
-    PlayerMode mode_;
+    ControllerType p1Type_;
+    ControllerType p2Type_;
     std::string p1Name_;
     std::string p2Name_;
     bool isMemory_ = false;
@@ -237,6 +256,10 @@ private:
     int turn_ = 0;
     bool over_ = false;
     int winner_ = -1;
+
+    ControllerType activeType() const {
+        return (turn_ == 0) ? p1Type_ : p2Type_;
+    }
 
     std::string p1Badge() const {
         if (def_.inputKind == InputKind::SUSChoice) return " (S / U)";
@@ -256,6 +279,7 @@ private:
         } else {
             board_ = std::make_unique<BoardT>();
         }
+        // Keep bgf::PlayerType::HUMAN for framework compatibility; turn logic is driven by p1Type_/p2Type_.
         p1_ = std::make_unique<bgf::Player<char>>(p1Name_, 'X', bgf::PlayerType::HUMAN);
         p2_ = std::make_unique<bgf::Player<char>>(p2Name_, 'O', bgf::PlayerType::HUMAN);
         cellOwner_.assign(def_.rows, std::vector<int>(def_.cols, 0));
@@ -443,14 +467,16 @@ class NumericalBoardSession : public IGameSession {
 public:
     NumericalBoardSession(
         const GameDefinition& def,
-        PlayerMode mode,
+        ControllerType p1Type,
+        ControllerType p2Type,
         const std::string& p1Name,
         const std::string& p2Name
     )
         : def_(def),
-          mode_(mode),
-          p1Name_(p1Name.empty() ? "Player 1" : p1Name),
-          p2Name_(p2Name.empty() ? (mode == PlayerMode::TwoPlayers ? "Player 2" : "Computer") : p2Name) {
+          p1Type_(p1Type),
+          p2Type_(p2Type),
+          p1Name_(p1Name.empty() ? DefaultPlayerName(p1Type, 1) : p1Name),
+          p2Name_(p2Name.empty() ? DefaultPlayerName(p2Type, 2) : p2Name) {
         init();
     }
 
@@ -459,15 +485,15 @@ public:
     }
 
     bool isComputerTurn() const override {
-        return !over_ && mode_ != PlayerMode::TwoPlayers && turn_ == 1;
+        return !over_ && activeType() != ControllerType::Human;
     }
 
     SessionSnapshot snapshot() const override {
         SessionSnapshot snap;
         snap.gameId = def_.id;
         snap.gameTitle = def_.title;
-        snap.p1Label = p1Name_ + " (Odd: 1,3,5,7,9)";
-        snap.p2Label = p2Name_ + " (Even: 2,4,6,8)";
+        snap.p1Label = p1Name_ + " (1,3,5,7,9)";
+        snap.p2Label = p2Name_ + " (2,4,6,8)";
         snap.currentTurn = turn_;
         snap.rows = 3;
         snap.cols = 3;
@@ -501,7 +527,13 @@ public:
         } else {
             const std::string& activeName = (turn_ == 0) ? p1Name_ : p2Name_;
             snap.statusText = activeName + "'s Turn";
-            snap.subStatusText = def_.rulesHint;
+            if (activeType() != ControllerType::Human) {
+                snap.subStatusText = (activeType() == ControllerType::Smart)
+                                         ? "Smart AI is searching for sum = 15..."
+                                         : "Random computer is picking a number...";
+            } else {
+                snap.subStatusText = def_.rulesHint;
+            }
         }
         return snap;
     }
@@ -529,7 +561,11 @@ public:
     bool stepComputerTurn(std::string* errOut) override {
         if (!isComputerTurn()) return false;
         auto avail = currentAvailableNumbers();
-        if (avail.empty()) return false;
+        if (avail.empty()) {
+            over_ = true;
+            winner_ = 2;
+            return true;
+        }
 
         auto matrix = board_->get_board_matrix();
         std::vector<std::pair<int, int>> empties;
@@ -538,9 +574,13 @@ public:
                 if (matrix[r][c] == 0) empties.emplace_back(r, c);
             }
         }
-        if (empties.empty()) return false;
+        if (empties.empty()) {
+            over_ = true;
+            winner_ = 2;
+            return true;
+        }
 
-        if (mode_ == PlayerMode::VsSmart) {
+        if (activeType() == ControllerType::Smart) {
             for (auto [r, c] : empties) {
                 for (int num : avail) {
                     auto copy = matrix;
@@ -561,7 +601,8 @@ public:
 
 private:
     GameDefinition def_;
-    PlayerMode mode_;
+    ControllerType p1Type_;
+    ControllerType p2Type_;
     std::string p1Name_;
     std::string p2Name_;
 
@@ -573,8 +614,13 @@ private:
     bool over_ = false;
     int winner_ = -1;
 
+    ControllerType activeType() const {
+        return (turn_ == 0) ? p1Type_ : p2Type_;
+    }
+
     void init() {
         board_ = std::make_unique<NumericalBoard>();
+        // Keep bgf::PlayerType::HUMAN for framework compatibility; turn logic is driven by p1Type_/p2Type_.
         p1_ = std::make_unique<bgf::Player<int>>(p1Name_, 1, bgf::PlayerType::HUMAN);
         p2_ = std::make_unique<bgf::Player<int>>(p2Name_, 2, bgf::PlayerType::HUMAN);
         used_.clear();
@@ -668,7 +714,8 @@ const std::vector<GameDefinition>& GetGameCatalog() {
 
 std::unique_ptr<IGameSession> CreateGameSession(
     int gameId,
-    PlayerMode mode,
+    ControllerType p1Type,
+    ControllerType p2Type,
     const std::string& p1Name,
     const std::string& p2Name
 ) {
@@ -682,18 +729,18 @@ std::unique_ptr<IGameSession> CreateGameSession(
     }
 
     switch (found->id) {
-        case 1:  return std::make_unique<CharBoardSession<XOBoard>>(*found, mode, p1Name, p2Name);
-        case 2:  return std::make_unique<CharBoardSession<FiveByFiveBoard>>(*found, mode, p1Name, p2Name);
-        case 3:  return std::make_unique<CharBoardSession<FourByFourBoard>>(*found, mode, p1Name, p2Name);
-        case 4:  return std::make_unique<CharBoardSession<FourInARowBoard>>(*found, mode, p1Name, p2Name);
-        case 5:  return std::make_unique<CharBoardSession<PyramidBoard>>(*found, mode, p1Name, p2Name, false, true, false);
-        case 6:  return std::make_unique<NumericalBoardSession>(*found, mode, p1Name, p2Name);
-        case 7:  return std::make_unique<CharBoardSession<WordBoard>>(*found, mode, p1Name, p2Name);
-        case 8:  return std::make_unique<CharBoardSession<MisereBoard>>(*found, mode, p1Name, p2Name);
-        case 9:  return std::make_unique<CharBoardSession<InfinityBoard>>(*found, mode, p1Name, p2Name);
-        case 10: return std::make_unique<CharBoardSession<SUSBoard>>(*found, mode, p1Name, p2Name);
-        case 11: return std::make_unique<CharBoardSession<DiamondBoard>>(*found, mode, p1Name, p2Name, false, false, true);
-        case 12: return std::make_unique<CharBoardSession<MemoryBoard>>(*found, mode, p1Name, p2Name, true, false, false);
-        default: return std::make_unique<CharBoardSession<XOBoard>>(*found, mode, p1Name, p2Name);
+        case 1:  return std::make_unique<CharBoardSession<XOBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 2:  return std::make_unique<CharBoardSession<FiveByFiveBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 3:  return std::make_unique<CharBoardSession<FourByFourBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 4:  return std::make_unique<CharBoardSession<FourInARowBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 5:  return std::make_unique<CharBoardSession<PyramidBoard>>(*found, p1Type, p2Type, p1Name, p2Name, false, true, false);
+        case 6:  return std::make_unique<NumericalBoardSession>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 7:  return std::make_unique<CharBoardSession<WordBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 8:  return std::make_unique<CharBoardSession<MisereBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 9:  return std::make_unique<CharBoardSession<InfinityBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 10: return std::make_unique<CharBoardSession<SUSBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
+        case 11: return std::make_unique<CharBoardSession<DiamondBoard>>(*found, p1Type, p2Type, p1Name, p2Name, false, false, true);
+        case 12: return std::make_unique<CharBoardSession<MemoryBoard>>(*found, p1Type, p2Type, p1Name, p2Name, true, false, false);
+        default: return std::make_unique<CharBoardSession<XOBoard>>(*found, p1Type, p2Type, p1Name, p2Name);
     }
 }
